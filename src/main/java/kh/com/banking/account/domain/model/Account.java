@@ -1,7 +1,11 @@
 package kh.com.banking.account.domain.model;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
+import kh.com.banking.account.domain.valueobject.Money;
+import kh.com.banking.account.domain.exception.AccountNotActiveException;
+import kh.com.banking.account.domain.exception.InvalidAmountException;
+import kh.com.banking.account.domain.exception.InsufficientBalanceException;
+
+import java.util.Objects;
 import java.util.UUID;
 
 public class Account {
@@ -9,51 +13,128 @@ public class Account {
     private final UUID id;
     private final String accountNumber;
 
-    private BigDecimal balance;
+    private Money balance;
     private AccountStatus status;
 
-    public Account(String accountNumber) {
+    private final Long version;
 
-        if (accountNumber == null || accountNumber.isBlank()) {
+    // Private constructor
+    private Account(
+        UUID id,
+        String accountNumber,
+        Money balance,
+        AccountStatus status,
+        Long version
+    ) {
+
+        this.id = Objects.requireNonNull(id);
+
+        if (accountNumber == null ||
+            accountNumber.isBlank() ||
+            accountNumber.length() > 20) {
+
             throw new IllegalArgumentException(
-                "Account number is required"
+                "Invalid account number"
             );
         }
 
-        this.id = UUID.randomUUID();
         this.accountNumber = accountNumber;
-        this.balance = new BigDecimal("0.00");
-        this.status = AccountStatus.ACTIVE;
+        this.balance = Objects.requireNonNull(balance);
+        this.status = Objects.requireNonNull(status);
+        this.version = version;
+
+        if (status == AccountStatus.CLOSED &&
+            !balance.isZero()) {
+
+            throw new IllegalArgumentException(
+                "Closed account must have zero balance"
+            );
+        }
     }
 
-    public void deposit(BigDecimal amount) {
+    // Open a new account
+    public static Account open(String accountNumber) {
 
-        validateAccountStatus();
-        amount = validateAmount(amount);
+        return new Account(
+            UUID.randomUUID(),
+            accountNumber,
+            Money.zero(),
+            AccountStatus.ACTIVE,
+            null
+        );
+    }
+
+    // Restore an existing account from database
+    public static Account restore(
+        UUID id,
+        String accountNumber,
+        Money balance,
+        AccountStatus status,
+        Long version
+    ) {
+
+        Objects.requireNonNull(version);
+
+        return new Account(
+            id,
+            accountNumber,
+            balance,
+            status,
+            version
+        );
+    }
+
+    // Deposit money
+    public Transaction deposit(Money amount) {
+
+        validateActiveAccount();
+        validateAmount(amount);
+
+        Money balanceBefore = this.balance;
 
         this.balance = this.balance.add(amount);
+
+        return Transaction.create(
+            this.id,
+            TransactionType.DEPOSIT,
+            amount,
+            balanceBefore,
+            this.balance
+        );
     }
 
-    public void withdraw(BigDecimal amount) {
+    // Withdraw money
+    public Transaction withdraw(Money amount) {
 
-        validateAccountStatus();
-        amount = validateAmount(amount);
+        validateActiveAccount();
+        validateAmount(amount);
 
-        if (this.balance.compareTo(amount) < 0) {
-            throw new IllegalStateException(
-                "Insufficient balance"
-            );
+        if (this.balance.isLessThan(amount)) {
+            throw new InsufficientBalanceException();
         }
 
+        Money balanceBefore = this.balance;
+
         this.balance = this.balance.subtract(amount);
+
+        return Transaction.create(
+            this.id,
+            TransactionType.WITHDRAWAL,
+            amount,
+            balanceBefore,
+            this.balance
+        );
     }
 
+    // Freeze account
     public void freeze() {
-        validateAccountStatus();
+
+        validateActiveAccount();
 
         this.status = AccountStatus.FROZEN;
     }
 
+    // Unfreeze account
     public void unfreeze() {
 
         if (this.status != AccountStatus.FROZEN) {
@@ -65,11 +146,12 @@ public class Account {
         this.status = AccountStatus.ACTIVE;
     }
 
+    // Close account
     public void close() {
 
-        validateAccountStatus();
+        validateActiveAccount();
 
-        if (this.balance.compareTo(BigDecimal.ZERO) != 0) {
+        if (!this.balance.isZero()) {
             throw new IllegalStateException(
                 "Account balance must be zero"
             );
@@ -78,31 +160,25 @@ public class Account {
         this.status = AccountStatus.CLOSED;
     }
 
-    private BigDecimal validateAmount(BigDecimal amount) {
+    // Validate account status
+    private void validateActiveAccount() {
 
-        if (amount == null ||
-            amount.compareTo(BigDecimal.ZERO) <= 0) {
+        if (this.status != AccountStatus.ACTIVE) {
+            throw new AccountNotActiveException();
+        }
+    }
 
-            throw new IllegalArgumentException(
+    // Validate transaction amount
+    private void validateAmount(Money amount) {
+
+        if (amount == null || amount.isZero()) {
+            throw new InvalidAmountException(
                 "Amount must be greater than zero"
             );
         }
-
-        return amount.setScale(
-            2,
-            RoundingMode.UNNECESSARY
-        );
     }
 
-    private void validateAccountStatus() {
-
-        if (this.status != AccountStatus.ACTIVE) {
-            throw new IllegalStateException(
-                "Account is not active"
-            );
-        }
-    }
-
+    // Getters
     public UUID getId() {
         return id;
     }
@@ -111,11 +187,15 @@ public class Account {
         return accountNumber;
     }
 
-    public BigDecimal getBalance() {
+    public Money getBalance() {
         return balance;
     }
 
     public AccountStatus getStatus() {
         return status;
+    }
+
+    public Long getVersion() {
+        return version;
     }
 }

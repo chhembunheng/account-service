@@ -1,60 +1,67 @@
 package kh.com.banking.account.domain.model;
 
-import java.math.BigDecimal;
+import kh.com.banking.account.domain.valueobject.Money;
+import kh.com.banking.account.domain.exception.InvalidAmountException;
+
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 
-public class Transaction {
+public record Transaction(
+    UUID id,
+    UUID accountId,
+    TransactionType type,
+    Money amount,
+    Money balanceBefore,
+    Money balanceAfter,
+    Instant createdAt
+) {
 
-    private final UUID id;
-    private final UUID accountId;
-    private final TransactionType type;
-    private final BigDecimal amount;
-    private final BigDecimal balanceBefore;
-    private final BigDecimal balanceAfter;
-    private final Instant createdAt;
+    // Compact constructor
+    public Transaction {
 
-    Transaction(
+        Objects.requireNonNull(id);
+        Objects.requireNonNull(accountId);
+        Objects.requireNonNull(type);
+        Objects.requireNonNull(amount);
+        Objects.requireNonNull(balanceBefore);
+        Objects.requireNonNull(balanceAfter);
+        Objects.requireNonNull(createdAt);
+
+        if (amount.isZero()) {
+            throw new InvalidAmountException(
+                "Transaction amount must be greater than zero"
+            );
+        }
+
+        Money expectedBalance = switch (type) {
+            case DEPOSIT -> balanceBefore.add(amount);
+            case WITHDRAWAL -> balanceBefore.subtract(amount);
+        };
+
+        if (!expectedBalance.equals(balanceAfter)) {
+            throw new IllegalArgumentException(
+                "Inconsistent transaction balances"
+            );
+        }
+    }
+
+    // Static factory method
+    public static Transaction create(
         UUID accountId,
         TransactionType type,
-        BigDecimal amount,
-        BigDecimal balanceBefore,
-        BigDecimal balanceAfter
+        Money amount,
+        Money balanceBefore,
+        Money balanceAfter
     ) {
-        this.id = UUID.randomUUID();
-        this.accountId = accountId;
-        this.type = type;
-        this.amount = amount;
-        this.balanceBefore = balanceBefore;
-        this.balanceAfter = balanceAfter;
-        this.createdAt = Instant.now();
-    }
-
-    public UUID getId() {
-        return id;
-    }
-
-    public UUID getAccountId() {
-        return accountId;
-    }
-
-    public TransactionType getType() {
-        return type;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public BigDecimal getBalanceBefore() {
-        return balanceBefore;
-    }
-
-    public BigDecimal getBalanceAfter() {
-        return balanceAfter;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
+        return new Transaction(
+            UUID.randomUUID(),
+            accountId,
+            type,
+            amount,
+            balanceBefore,
+            balanceAfter,
+            Instant.now()
+        );
     }
 }
