@@ -1,0 +1,14 @@
+spring:
+  application:
+    name: account-service
+  datasource:
+    url: jdbc:h2:mem:account_service;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  mvc:
+    problemdetails:
+      enabled: true
