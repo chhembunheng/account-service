@@ -1,5 +1,6 @@
 package kh.com.banking.account.application.service;
 
+import java.util.List;
 import java.util.UUID;
 
 import kh.com.banking.account.application.dto.request.DepositRequest;
@@ -55,6 +56,14 @@ public class AccountService {
         Account account = findAccount(accountId);
         Transaction withdrawal = account.withdraw(Money.of(request.amount()));
         return saveMovement(account, withdrawal);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TransactionResponse> transactionHistory(UUID accountId, int page, int size) {
+        findAccount(accountId);
+        return transactionRepository.findByAccountId(accountId, page, size).stream()
+            .map(TransactionResponse::from)
+            .toList();
     }
 
     private Account findAccount(UUID accountId) {

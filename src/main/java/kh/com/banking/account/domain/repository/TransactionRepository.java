@@ -10,4 +10,6 @@ public interface TransactionRepository {
     void save(Transaction transaction);
 
     List<Transaction> findByAccountId(UUID accountId);
+
+    List<Transaction> findByAccountId(UUID accountId, int page, int size);
 }

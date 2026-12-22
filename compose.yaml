@@ -1,0 +1,32 @@
+services:
+  account-service:
+    build: .
+    ports:
+      - "127.0.0.1:${ACCOUNT_SERVICE_PORT:-8081}:8080"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/account_service
+      DB_USERNAME: account_service
+      DB_PASSWORD: ${ACCOUNT_DB_PASSWORD:-account-service-local}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8080/realms/${KEYCLOAK_REALM:-demo}}
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://host.docker.internal:8080/realms/${KEYCLOAK_REALM:-demo}/protocol/openid-connect/certs}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: account_service
+      POSTGRES_USER: account_service
+      POSTGRES_PASSWORD: ${ACCOUNT_DB_PASSWORD:-account-service-local}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+volumes:
+  postgres-data:

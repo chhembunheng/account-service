@@ -1,0 +1,294 @@
+{
+  "info": {
+    "name": "Account Service",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Local Spring Boot API with Keycloak. In the collection’s Variables tab, set clientSecret to the secret from Keycloak → demo → Clients → account-tester → Credentials. Send 1. Get Keycloak Token, then send 2. Create Account. The token is saved automatically. Change accountNumber before creating another account. To create sample history, run Deposit and Withdraw after creating a test account, then send Get Transaction History. To view an existing account, set accountId to its UUID and send only the history request after getting a token."
+  },
+  "variable": [
+    {
+      "key": "keycloakUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "realm",
+      "value": "demo",
+      "type": "string"
+    },
+    {
+      "key": "apiUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "clientId",
+      "value": "account-tester",
+      "type": "string"
+    },
+    {
+      "key": "clientSecret",
+      "value": "",
+      "type": "string",
+      "description": "Set the local value to the account-tester client secret."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "Populated by Get Keycloak Token."
+    },
+    {
+      "key": "accountNumber",
+      "value": "DEMO-1001",
+      "type": "string",
+      "description": "Use an unused account number of at most 20 characters."
+    },
+    {
+      "key": "accountId",
+      "value": "",
+      "type": "string",
+      "description": "Automatically saved by Create Account. Supply an existing account UUID to view its history."
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Get Keycloak Token",
+      "request": {
+        "description": "Get a client-credentials access token for account-tester and save it for Create Account.",
+        "method": "POST",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [],
+        "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+        "body": {
+          "mode": "urlencoded",
+          "urlencoded": [
+            {
+              "key": "grant_type",
+              "value": "client_credentials",
+              "type": "text"
+            },
+            {
+              "key": "client_id",
+              "value": "{{clientId}}",
+              "type": "text"
+            },
+            {
+              "key": "client_secret",
+              "value": "{{clientSecret}}",
+              "type": "text"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('accessToken', '');",
+              "",
+              "pm.test('Keycloak issued a bearer token', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const result = pm.response.json();",
+              "    pm.expect(result.token_type).to.eql('Bearer');",
+              "    pm.expect(result.access_token).to.be.a('string').and.not.be.empty;",
+              "    pm.collectionVariables.set('accessToken', result.access_token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Create Account",
+      "request": {
+        "description": "Create an account with the saved bearer token. Change accountNumber in the collection variables if the API returns 409 Conflict.",
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/accounts",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"accountNumber\": \"{{accountNumber}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.set('accountId', '');",
+              "",
+              "pm.test('Account created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const account = pm.response.json();",
+              "    pm.expect(account.id).to.be.a('string').and.not.be.empty;",
+              "    pm.expect(account.accountNumber).to.eql(pm.variables.get('accountNumber'));",
+              "    pm.collectionVariables.set('accountId', account.id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Deposit",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/accounts/{{accountId}}/deposits",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 100\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Transaction created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const transaction = pm.response.json();",
+              "    pm.expect(transaction.accountId).to.eql(pm.variables.get('accountId'));",
+              "    pm.expect(transaction.type).to.eql('DEPOSIT');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Withdraw",
+      "request": {
+        "method": "POST",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json",
+            "type": "text"
+          }
+        ],
+        "url": "{{apiUrl}}/api/v1/accounts/{{accountId}}/withdrawals",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"amount\": 30\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Transaction created', function () {",
+              "    pm.response.to.have.status(201);",
+              "    const transaction = pm.response.json();",
+              "    pm.expect(transaction.accountId).to.eql(pm.variables.get('accountId'));",
+              "    pm.expect(transaction.type).to.eql('WITHDRAWAL');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Get Transaction History",
+      "request": {
+        "description": "List this account’s deposits and withdrawals, newest first. Increase page to read older transactions. An account with no transactions returns an empty array.",
+        "method": "GET",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{accessToken}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [],
+        "url": "{{apiUrl}}/api/v1/accounts/{{accountId}}/transactions?page=0&size=20"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Transaction history returned for this account', function () {",
+              "    pm.response.to.have.status(200);",
+              "    const transactions = pm.response.json();",
+              "    pm.expect(transactions).to.be.an('array');",
+              "    transactions.forEach(function (transaction) {",
+              "        pm.expect(transaction.accountId).to.eql(pm.variables.get('accountId'));",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

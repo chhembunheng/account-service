@@ -21,20 +21,22 @@ createdb -h localhost -U postgres account_service
 Set the environment variables for your database, then start the service. Flyway creates the `accounts` and `transactions` tables on a fresh database. Hibernate validates the schema against the JPA mappings. [Database configuration](src/main/resources/application.yml) · [Flyway migrations](src/main/resources/db/migration)
 
 ```bash
-./gradlew bootRun --args='--server.address=127.0.0.1'
+./gradlew bootRun --args='--server.address=127.0.0.1 --server.port=8081'
 ```
 
 On Windows, use the Windows Gradle Wrapper.
 
 ```powershell
-.\gradlew.bat bootRun --args="--server.address=127.0.0.1"
+.\gradlew.bat bootRun --args="--server.address=127.0.0.1 --server.port=8081"
 ```
 
 ```bash
-curl -fsS http://localhost:8080/api/v1/accounts/health
+curl -fsS http://localhost:8081/api/v1/accounts/health
 ```
 
-The expected response is `Account service is running!`. These commands bind the API to loopback for local development. The API currently lacks authentication and account ownership checks for public use.
+The expected response is `Account service is running!`. The health endpoint is public. Account operations require a Keycloak access token with the `account-service` audience. Account operations currently grant access to any authenticated caller with that audience.
+
+The default Keycloak issuer is `http://localhost:8080/realms/demo`. For a different realm, set `KEYCLOAK_ISSUER_URI` when running directly or `KEYCLOAK_REALM` when using Compose with local Keycloak. To start the API and PostgreSQL in Docker, use `docker compose up --build -d` and call the API on `http://localhost:8081`.
 
 ## API
 
@@ -44,15 +46,17 @@ The expected response is `Account service is running!`. These commands bind the 
 | Open an account | `POST /api/v1/accounts` | `{"accountNumber":"KH-1001"}` | `201 Created` |
 | Deposit funds | `POST /api/v1/accounts/{accountId}/deposits` | `{"amount":100.00}` | `201 Created` |
 | Withdraw funds | `POST /api/v1/accounts/{accountId}/withdrawals` | `{"amount":30.00}` | `201 Created` |
+| Transaction history | `GET /api/v1/accounts/{accountId}/transactions` | None | `200 OK` |
 
 Use the `id` returned when you open an account as `{accountId}`. The `accountNumber` must be nonblank, unique, and at most 20 characters. Deposit and withdrawal amounts must be positive and representable to two decimal places without rounding. [AccountController.java](src/main/java/kh/com/banking/account/presentation/controller/AccountController.java) · [Money.java](src/main/java/kh/com/banking/account/domain/valueobject/Money.java)
 
 ### Example · Open → deposit → withdraw
 
-Open an account using an unused account number. The response contains `id`, `accountNumber`, `balance`, and `status`. A new account starts with a balance of `0.00` and a status of `ACTIVE`.
+Set the shell variable `ACCESS_TOKEN` to your Keycloak access token, then open an account using an unused account number. The response contains `id`, `accountNumber`, `balance`, and `status`. A new account starts with a balance of `0.00` and a status of `ACTIVE`.
 
 ```bash
-curl -fsS -X POST http://localhost:8080/api/v1/accounts \
+curl -fsS -X POST http://localhost:8081/api/v1/accounts \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"accountNumber":"KH-1001"}'
 ```
@@ -62,11 +66,13 @@ Copy the `id` from that response into `ACCOUNT_ID`. Then deposit `100.00` and wi
 ```bash
 ACCOUNT_ID='<paste the account UUID here>'
 
-curl -fsS -X POST "http://localhost:8080/api/v1/accounts/${ACCOUNT_ID}/deposits" \
+curl -fsS -X POST "http://localhost:8081/api/v1/accounts/${ACCOUNT_ID}/deposits" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"amount":100.00}'
 
-curl -fsS -X POST "http://localhost:8080/api/v1/accounts/${ACCOUNT_ID}/withdrawals" \
+curl -fsS -X POST "http://localhost:8081/api/v1/accounts/${ACCOUNT_ID}/withdrawals" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -H 'Content-Type: application/json' \
   -d '{"amount":30.00}'
 ```
@@ -78,6 +84,13 @@ The withdrawal response reports a `WITHDRAWAL` of `30.00`, with `balanceBefore` 
 | `400 Bad Request` | Malformed input or an invalid amount such as `0` or `0.001` |
 | `404 Not Found` | No account exists for the supplied UUID |
 | `409 Conflict` | Duplicate account number, inactive account, insufficient balance, or a concurrent update to the account |
+
+### View transaction history
+
+Send a GET request to `/api/v1/accounts/{accountId}/transactions?page=0&size=20` with the bearer token. Use the account UUID from the account creation response. The response is an array of deposits and withdrawals, newest first, with amounts, balances, and timestamps. Pages start at zero, and size can be 1 to 100. An existing account without transactions returns `[]`. An unknown account returns `404 Not Found`.
+
+In the [Postman collection](account-service.postman_collection.json), get a token and run **Create Account** to save its ID automatically. Run **Deposit** and **Withdraw** to add sample transactions, then run **Get Transaction History**. To read an existing account, enter its UUID in the collection’s `accountId` variable and send the history request.
+
 
 ## Project structure
 
