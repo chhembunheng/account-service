@@ -16,7 +16,7 @@ spring:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: http://127.0.0.1:1/realms/test
-          jwk-set-uri: http://127.0.0.1:1/realms/test/protocol/openid-connect/certs
+          issuer-uri: http://127.0.0.1:1/test-issuer
+          jwk-set-uri: http://127.0.0.1:1/test-issuer/keys
           audiences:
             - account-service

@@ -4,7 +4,7 @@ A Spring Boot REST API for opening bank accounts, depositing funds, and withdraw
 
 ## Run locally
 
-You need **JDK 25** and **PostgreSQL** to run the API. Use the Gradle Wrapper included in the repository.
+You need **JDK 25**, **PostgreSQL**, and an **OAuth 2.0 provider** that issues JWT access tokens for this API. Use the Gradle Wrapper included in the repository.
 
 Create a development database if you don't already have one. This example uses the local PostgreSQL role `postgres`.
 
@@ -17,8 +17,10 @@ createdb -h localhost -U postgres account_service
 | `DB_URL` | `jdbc:postgresql://localhost:5432/account_service` | PostgreSQL JDBC URL |
 | `DB_USERNAME` | `postgres` | PostgreSQL role used by the service |
 | `DB_PASSWORD` | Empty | Role password if required by PostgreSQL |
+| `OAUTH2_ISSUER_URI` | Required | The provider's exact issuer URL, as reported in the token's `iss` claim |
+| `OAUTH2_JWK_SET_URI` | Discovered from the issuer | Optional URL for the provider's public signing keys |
 
-Set the environment variables for your database, then start the service. Flyway creates the `accounts` and `transactions` tables on a fresh database. Hibernate validates the schema against the JPA mappings. [Database configuration](src/main/resources/application.yml) · [Flyway migrations](src/main/resources/db/migration)
+Set `OAUTH2_ISSUER_URI` and any database settings before starting the service. If you set `OAUTH2_JWK_SET_URI`, use a URL the service can reach from its host or container. Flyway creates the `accounts` and `transactions` tables on a fresh database. Hibernate validates the schema against the JPA mappings. [Application configuration](src/main/resources/application.yml) · [Flyway migrations](src/main/resources/db/migration)
 
 ```bash
 ./gradlew bootRun --args='--server.address=127.0.0.1 --server.port=8081'
@@ -34,9 +36,9 @@ On Windows, use the Windows Gradle Wrapper.
 curl -fsS http://localhost:8081/api/v1/accounts/health
 ```
 
-The expected response is `Account service is running!`. The health endpoint is public. Account operations require a Keycloak access token with the `account-service` audience. Account operations currently grant access to any authenticated caller with that audience.
+The expected response is `Account service is running!`. The health endpoint is public. Account operations require a JWT access token issued by the configured provider with `account-service` in its `aud` claim. Any authenticated caller with that audience can use the account operations.
 
-The default Keycloak issuer is `http://localhost:8080/realms/demo`. For a different realm, set `KEYCLOAK_ISSUER_URI` when running directly or `KEYCLOAK_REALM` when using Compose with local Keycloak. To start the API and PostgreSQL in Docker, use `docker compose up --build -d` and call the API on `http://localhost:8081`.
+To start the API and PostgreSQL in Docker, set the OAuth environment variables in your shell or Compose `.env` file, run `docker compose up --build -d`, and call the API on `http://localhost:8081`.
 
 ## API
 
@@ -52,7 +54,7 @@ Use the `id` returned when you open an account as `{accountId}`. The `accountNum
 
 ### Example · Open → deposit → withdraw
 
-Set the shell variable `ACCESS_TOKEN` to your Keycloak access token, then open an account using an unused account number. The response contains `id`, `accountNumber`, `balance`, and `status`. A new account starts with a balance of `0.00` and a status of `ACTIVE`.
+Obtain a JWT access token for the `account-service` audience from your configured provider. Set the shell variable `ACCESS_TOKEN` to that token, then open an account using an unused account number. The response contains `id`, `accountNumber`, `balance`, and `status`. A new account starts with a balance of `0.00` and a status of `ACTIVE`.
 
 ```bash
 curl -fsS -X POST http://localhost:8081/api/v1/accounts \
@@ -89,7 +91,7 @@ The withdrawal response reports a `WITHDRAWAL` of `30.00`, with `balanceBefore` 
 
 Send a GET request to `/api/v1/accounts/{accountId}/transactions?page=0&size=20` with the bearer token. Use the account UUID from the account creation response. The response is an array of deposits and withdrawals, newest first, with amounts, balances, and timestamps. Pages start at zero, and size can be 1 to 100. An existing account without transactions returns `[]`. An unknown account returns `404 Not Found`.
 
-In the [Postman collection](account-service.postman_collection.json), get a token and run **Create Account** to save its ID automatically. Run **Deposit** and **Withdraw** to add sample transactions, then run **Get Transaction History**. To read an existing account, enter its UUID in the collection’s `accountId` variable and send the history request.
+In the [Postman collection](account-service.postman_collection.json), set the local value of `accessToken` to a token from your provider. Run **Create Account** to save its ID automatically. Run **Deposit** and **Withdraw** to add sample transactions, then run **Get Transaction History**. To read an existing account, enter its UUID in the collection’s `accountId` variable and send the history request.
 
 
 ## Project structure

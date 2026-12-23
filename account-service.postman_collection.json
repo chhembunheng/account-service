@@ -2,40 +2,19 @@
   "info": {
     "name": "Account Service",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Local Spring Boot API with Keycloak. In the collection’s Variables tab, set clientSecret to the secret from Keycloak → demo → Clients → account-tester → Credentials. Send 1. Get Keycloak Token, then send 2. Create Account. The token is saved automatically. Change accountNumber before creating another account. To create sample history, run Deposit and Withdraw after creating a test account, then send Get Transaction History. To view an existing account, set accountId to its UUID and send only the history request after getting a token."
+    "description": "Spring Boot API. In the collection’s Variables tab, set the local value of accessToken to a JWT access token from the configured provider with the account-service audience. Send Create Account to save its ID automatically. Change accountNumber before creating another account. Run Deposit and Withdraw to add sample transactions, then send Get Transaction History. To view an existing account, set accountId to its UUID and send the history request."
   },
   "variable": [
-    {
-      "key": "keycloakUrl",
-      "value": "http://localhost:8080",
-      "type": "string"
-    },
-    {
-      "key": "realm",
-      "value": "demo",
-      "type": "string"
-    },
     {
       "key": "apiUrl",
       "value": "http://localhost:8081",
       "type": "string"
     },
     {
-      "key": "clientId",
-      "value": "account-tester",
-      "type": "string"
-    },
-    {
-      "key": "clientSecret",
-      "value": "",
-      "type": "string",
-      "description": "Set the local value to the account-tester client secret."
-    },
-    {
       "key": "accessToken",
       "value": "",
       "type": "string",
-      "description": "Populated by Get Keycloak Token."
+      "description": "Set the local value to a JWT access token for the account-service audience."
     },
     {
       "key": "accountNumber",
@@ -52,58 +31,7 @@
   ],
   "item": [
     {
-      "name": "1. Get Keycloak Token",
-      "request": {
-        "description": "Get a client-credentials access token for account-tester and save it for Create Account.",
-        "method": "POST",
-        "auth": {
-          "type": "noauth"
-        },
-        "header": [],
-        "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
-        "body": {
-          "mode": "urlencoded",
-          "urlencoded": [
-            {
-              "key": "grant_type",
-              "value": "client_credentials",
-              "type": "text"
-            },
-            {
-              "key": "client_id",
-              "value": "{{clientId}}",
-              "type": "text"
-            },
-            {
-              "key": "client_secret",
-              "value": "{{clientSecret}}",
-              "type": "text"
-            }
-          ]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.collectionVariables.set('accessToken', '');",
-              "",
-              "pm.test('Keycloak issued a bearer token', function () {",
-              "    pm.response.to.have.status(200);",
-              "    const result = pm.response.json();",
-              "    pm.expect(result.token_type).to.eql('Bearer');",
-              "    pm.expect(result.access_token).to.be.a('string').and.not.be.empty;",
-              "    pm.collectionVariables.set('accessToken', result.access_token);",
-              "});"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "2. Create Account",
+      "name": "Create Account",
       "request": {
         "description": "Create an account with the saved bearer token. Change accountNumber in the collection variables if the API returns 409 Conflict.",
         "method": "POST",
@@ -156,7 +84,7 @@
       ]
     },
     {
-      "name": "3. Deposit",
+      "name": "Deposit",
       "request": {
         "method": "POST",
         "auth": {
@@ -205,7 +133,7 @@
       ]
     },
     {
-      "name": "4. Withdraw",
+      "name": "Withdraw",
       "request": {
         "method": "POST",
         "auth": {
@@ -254,7 +182,7 @@
       ]
     },
     {
-      "name": "5. Get Transaction History",
+      "name": "Get Transaction History",
       "request": {
         "description": "List this account’s deposits and withdrawals, newest first. Increase page to read older transactions. An account with no transactions returns an empty array.",
         "method": "GET",
