@@ -40,6 +40,28 @@ The expected response is `Account service is running!`. The health endpoint is p
 
 To start the API and PostgreSQL in Docker, set the OAuth environment variables in your shell or Compose `.env` file, run `docker compose up --build -d`, and call the API on `http://localhost:8081`.
 
+## Frontend
+
+The React dashboard uses shadcn/ui. Start the account API on port 8081, then run the frontend from the repository root with Node.js 22.12 or newer and pnpm.
+
+```bash
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir frontend dev
+```
+
+Open the URL printed by Vite. Under **API access**, paste an access token from the API's configured issuer with the `account-service` audience. The token stays in the current tab until you clear it or reload the page.
+
+Use **Open account** to create an account or **Find account** with an existing account UUID. The dashboard displays the last balance available from the account creation response or transaction history. Copy the account ID before closing the tab if you need to find the account later.
+
+The dev server and local preview proxy `/api` to `http://127.0.0.1:8081`. To use a different local API address, set `ACCOUNT_API_TARGET` before starting Vite or add it to `frontend/.env.local`.
+
+```bash
+pnpm --dir frontend build
+pnpm --dir frontend preview
+```
+
+For a deployed frontend, serve `frontend/dist` and forward `/api` to the account service from the same HTTPS origin.
+
 ## API
 
 | Operation | Method and path | Request JSON | Success |
